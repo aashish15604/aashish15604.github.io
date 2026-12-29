@@ -794,7 +794,7 @@
     link.click();
     document.body.removeChild(link);
   }
-  /* ---- contact form -> real email via FormSubmit (falls back to mailto) ---- */
+  /* ---- contact form -> real email via Web3Forms (falls back to mailto) ---- */
   var contactForm = document.getElementById('contactForm');
   var cfStatus = document.getElementById('cfStatus');
   if (contactForm){
@@ -807,22 +807,55 @@
         cfStatus.textContent = 'Please fill in your name and phone number.';
         return;
       }
-      /* Normal form POST: no cross-origin fetch, so CORS cannot block it */
-      contactForm.action = 'https://formsubmit.co/aashish15604@gmail.com';
-      contactForm.method = 'POST';
-      var extra = { _subject: 'Portfolio contact from ' + name, _template: 'table', _next: 'https://aashish15604.github.io/' };
-      Object.keys(extra).forEach(function(key){
-        var input = contactForm.querySelector('input[name="' + key + '"]');
-        if (!input){
-          input = document.createElement('input');
-          input.type = 'hidden'; input.name = key;
-          contactForm.appendChild(input);
-        }
-        input.value = extra[key];
-      });
+      var submitBtn = contactForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       cfStatus.textContent = 'Sending…';
-      contactForm.submit();
+
+      var formData = new FormData();
+      formData.append('access_key', '90b8c0f7-4247-4261-9dd7-e92e522ceea5');
+      formData.append('name', name);
+      formData.append('Phone', phone);
+      if (message) formData.append('Message', message);
+      formData.append('subject', 'Portfolio contact from ' + name);
+
+      fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Accept': 'application/json' },
+        body: formData
+      })
+        .then(function(res){ if (!res.ok) throw new Error('web3forms failed'); return res.json(); })
+        .then(function(){
+          cfStatus.textContent = 'Thanks — your message has been sent!';
+          contactForm.reset();
+        })
+        .catch(function(){
+          var subject = 'Portfolio contact from ' + name;
+          var lines = ['Name: ' + name, 'Phone: ' + phone];
+          if (message){ lines.push('', 'Message:', message); }
+          var mailto = 'mailto:aashish15604@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(lines.join('\n'));
+          try{ clickMailto(mailto); }catch(err){}
+          cfStatus.innerHTML = 'Could not send directly — opening your email app instead. If nothing opened, <button type="button" id="cfCopyBtn" class="cf-copy-btn">copy this message</button> and send it to aashish15604@gmail.com.';
+          var copyBtn = document.getElementById('cfCopyBtn');
+          if (copyBtn){
+            copyBtn.addEventListener('click', function(){
+              var text = 'Name: ' + name + '\nPhone: ' + phone + (message ? ('\n\nMessage:\n' + message) : '');
+              var done = function(){
+                copyBtn.textContent = 'Copied!';
+                setTimeout(function(){ copyBtn.textContent = 'copy this message'; }, 1800);
+              };
+              if (navigator.clipboard && navigator.clipboard.writeText){
+                navigator.clipboard.writeText(text).then(done).catch(function(){ window.prompt('Copy this message:', text); });
+              } else {
+                window.prompt('Copy this message:', text);
+              }
+            });
+          }
+        })
+        .finally(function(){
+          if (submitBtn) submitBtn.disabled = false;
+        });
     });
+
   }
 
   /* ---- theme ---- */
